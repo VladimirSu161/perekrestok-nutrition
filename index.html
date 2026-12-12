@@ -532,14 +532,16 @@
         <div class="sub" id="shopSubLine">Еженедельно + доля шкафа · ~42 600 ₽/мес</div>
       </div>
       <div class="budget-hero-btns">
-        <button class="hero-pill-btn" id="heroTopBtn">🏆 Все Топ</button>
-        <button class="hero-pill-btn" id="heroOptBtn">⚖️ Все Оптимум</button>
+        <button class="hero-pill-btn" id="heroTopBtn">🏆 Топ</button>
+        <button class="hero-pill-btn" id="heroMixBtn">✨ Умный микс</button>
+        <button class="hero-pill-btn" id="heroOptBtn">⚖️ Оптимум</button>
       </div>
     </div>
 
     <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
-      <button class="btn btn-olive" id="copyShoppingBtn" style="flex:1;">📋 Скопировать список покупок</button>
-      <button class="btn btn-soft" id="resetShopBtn">Сбросить ✓</button>
+      <button class="btn btn-olive" id="copyShoppingBtn" style="flex:1;">📋 Список покупок</button>
+      <button class="btn btn-soft" id="shopShareMixBtn">🔗 Отправить микс жене</button>
+      <button class="btn btn-soft" id="resetShopBtn">Сброс ✓</button>
     </div>
 
     <div class="box">
@@ -740,10 +742,11 @@
     <label class="fam-check-card"><span>👩 Жена (60 кг · 1 920 ккал)</span><input type="checkbox" id="chkW" checked /></label>
     <label class="fam-check-card"><span>👧 Дочка (2 года, 13 кг · ~1 120 ккал)</span><input type="checkbox" id="chkK" checked /></label>
 
-    <div style="margin:14px 0 8px; font-size:12.5px; font-weight:700; color:var(--text-muted);">Быстрый режим брендов (или меняй поштучно на карточках):</div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;">
-      <button class="btn btn-soft" id="sheetTopBtn">🏆 Все Топ<br/><span id="sheetTopCost" style="font-size:11.5px; font-weight:600;"></span></button>
-      <button class="btn btn-soft" id="sheetOptBtn">⚖️ Все Оптимум<br/><span id="sheetOptCost" style="font-size:11.5px; font-weight:600;"></span></button>
+    <div style="margin:14px 0 8px; font-size:12.5px; font-weight:700; color:var(--text-muted);">Быстрый пресет брендов (дальше докручивай поштучно на карточках):</div>
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-bottom:14px;">
+      <button class="btn btn-soft" id="sheetTopBtn" style="flex-direction:column; gap:2px; padding:9px 6px;"><span>🏆 Топ</span><span id="sheetTopCost" style="font-size:11px; font-weight:600;"></span></button>
+      <button class="btn btn-soft" id="sheetMixBtn" style="flex-direction:column; gap:2px; padding:9px 6px; border-color:var(--olive); background:var(--olive-light); color:var(--olive);"><span>✨ Микс</span><span id="sheetMixCost" style="font-size:11px; font-weight:600;"></span></button>
+      <button class="btn btn-soft" id="sheetOptBtn" style="flex-direction:column; gap:2px; padding:9px 6px;"><span>⚖️ Оптимум</span><span id="sheetOptCost" style="font-size:11px; font-weight:600;"></span></button>
     </div>
 
     <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:11px; padding:11px 13px; font-size:13px; margin-bottom:12px;">
@@ -1157,10 +1160,19 @@ function calcProductMetrics(p, tier) {
   const ratio = need / d.unitG;
   return { need, ratio, packsBuy: Math.max(1, Math.ceil(ratio - 0.12)), weeksLast: Math.max(1, Math.round((d.unitG/need)*10)/10), wkCost: Math.round(ratio * d.unitPrice), packCost: d.unitPrice };
 }
+const SMART_MIX_TOP = new Set(["tvorog","olive_ev","oatmeal","tuna","sardine","bread","pb","berries","pasta","olives"]);
+
+function syncUrlHashSilent() {
+  try {
+    const hash = "#" + buildShareUrl().split("#")[1];
+    if (window.location.hash !== hash) history.replaceState(null, "", hash);
+  } catch (e) {}
+}
+
 function calcTotals(mode) {
   let sumW=0, sumPFull=0, sumPWk=0;
   BUYABLE.forEach(p => {
-    const t = mode==="current" ? (tierState[p.id]==="top"?"top":"opt") : mode;
+    const t = mode==="current" ? (tierState[p.id]==="top"?"top":"opt") : mode==="mix" ? (SMART_MIX_TOP.has(p.id)?"top":"opt") : mode;
     const m = calcProductMetrics(p, t);
     if (m.need<=0) return;
     if (p.freq==="weekly") sumW += m.wkCost;
@@ -1439,13 +1451,15 @@ async function shareMix() {
 }
 document.getElementById("shareBtn").addEventListener("click", shareMix);
 document.getElementById("sheetShareBtn").addEventListener("click", shareMix);
+document.getElementById("shopShareMixBtn").addEventListener("click", shareMix);
 
 // ===== SYNC HEADER & SETTINGS =====
 function syncTopUI() {
-  const cur = calcTotals("current"), tTop = calcTotals("top"), tOpt = calcTotals("opt");
+  const cur = calcTotals("current"), tTop = calcTotals("top"), tOpt = calcTotals("opt"), tMix = calcTotals("mix");
   const topCnt = BUYABLE.filter(p => tierState[p.id]==="top").length;
+  const isSmartMix = BUYABLE.every(p => tierState[p.id] === (SMART_MIX_TOP.has(p.id) ? "top" : "opt"));
   const who = [famState.m?"Муж":null, famState.w?"Жена":null, famState.k?"Дочка":null].filter(Boolean).join(" + ");
-  const modeLbl = topCnt === BUYABLE.length ? "Топ" : topCnt === 0 ? "Оптимум" : `Микс (${topCnt} Топ)`;
+  const modeLbl = topCnt === BUYABLE.length ? "Топ" : topCnt === 0 ? "Оптимум" : `Микс (${topCnt} Топ · ${BUYABLE.length-topCnt} Опт)`;
   const doneFav = BUYABLE.filter(p => favState[p.id]).length;
   const meatNeed = getNeedWeekly(PRODUCTS.find(p => p.id==="meat"));
 
@@ -1460,9 +1474,11 @@ function syncTopUI() {
   document.getElementById("chkM").checked = famState.m;
   document.getElementById("chkW").checked = famState.w;
   document.getElementById("chkK").checked = famState.k;
-  document.getElementById("sheetTopCost").textContent = `~${tTop.totalWeek.toLocaleString("ru-RU")} ₽/нед`;
-  document.getElementById("sheetOptCost").textContent = `~${tOpt.totalWeek.toLocaleString("ru-RU")} ₽/нед`;
+  document.getElementById("sheetTopCost").textContent = `~${tTop.totalWeek.toLocaleString("ru-RU")} ₽`;
+  document.getElementById("sheetMixCost").textContent = `~${tMix.totalWeek.toLocaleString("ru-RU")} ₽`;
+  document.getElementById("sheetOptCost").textContent = `~${tOpt.totalWeek.toLocaleString("ru-RU")} ₽`;
   document.getElementById("heroTopBtn").classList.toggle("active", topCnt === BUYABLE.length);
+  document.getElementById("heroMixBtn").classList.toggle("active", isSmartMix);
   document.getElementById("heroOptBtn").classList.toggle("active", topCnt === 0);
 }
 
@@ -1476,14 +1492,16 @@ function syncTopUI() {
 });
 
 function setAllTier(t) {
-  BUYABLE.forEach(p => tierState[p.id] = t);
+  BUYABLE.forEach(p => { tierState[p.id] = t === "mix" ? (SMART_MIX_TOP.has(p.id) ? "top" : "opt") : t; });
   localStorage.setItem(LS_TIER, JSON.stringify(tierState));
   refreshAll();
-  showToast(t==="top" ? "🏆 Выбран режим «Все Топ»" : "⚖️ Выбран режим «Все Оптимум»");
+  showToast(t==="top" ? "🏆 Выбран режим «Все Топ»" : t==="mix" ? "✨ Включён «Умный микс» (10 Топ + 26 Оптимум)" : "⚖️ Выбран режим «Все Оптимум»");
 }
 document.getElementById("sheetTopBtn").addEventListener("click", () => setAllTier("top"));
+document.getElementById("sheetMixBtn").addEventListener("click", () => setAllTier("mix"));
 document.getElementById("sheetOptBtn").addEventListener("click", () => setAllTier("opt"));
 document.getElementById("heroTopBtn").addEventListener("click", () => setAllTier("top"));
+document.getElementById("heroMixBtn").addEventListener("click", () => setAllTier("mix"));
 document.getElementById("heroOptBtn").addEventListener("click", () => setAllTier("opt"));
 
 // ===== RENDER: TODAY =====
@@ -1863,6 +1881,7 @@ function renderStoplist() {
 }
 
 function refreshAll() {
+  syncUrlHashSilent();
   syncTopUI();
   renderToday();
   renderProducts();
